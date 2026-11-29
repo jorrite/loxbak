@@ -11,25 +11,25 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
         with:
-          go-version-file: go.mod
-      - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4
-      - run: just check-backend
-      - run: just test-backend
+          # Dependabot has no mise ecosystem and cannot track this input; bump by hand.
+          version: 2026.11.10
+          install_args: go
+      - run: mise run check:backend
+      - run: mise run test:backend
 
   web:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
         with:
-          bun-version: 1.3.14
-      - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4
-      - run: bun install --frozen-lockfile
-        working-directory: web
-      - run: just check-frontend
-      - run: just test-frontend
+          # Dependabot has no mise ecosystem and cannot track this input; bump by hand.
+          version: 2026.11.10
+          install_args: bun
+      - run: mise run check:frontend
+      - run: mise run test:frontend
 
   docker:
     runs-on: ubuntu-latest

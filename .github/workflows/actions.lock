@@ -5,21 +5,17 @@ version: 'v0.0.3'
 workflows:
     '.github/workflows/ci.yml':
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
-        - 'actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5'
         - 'docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc'
         - 'docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069'
-        - 'extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3'
-        - 'oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6'
+        - 'jdx/mise-action@3277a0f272901982804abc53abd93520db809be4'
     '.github/workflows/release.yml':
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
-        - 'actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5'
         - 'docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc'
         - 'docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550'
         - 'docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302'
         - 'docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069'
-        - 'extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3'
         - 'googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7'
-        - 'oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6'
+        - 'jdx/mise-action@3277a0f272901982804abc53abd93520db809be4'
         - 'softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3'
 dependencies:
     'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1':
@@ -27,11 +23,6 @@ dependencies:
         commit: 'sha1-3d3c42e5aac5ba805825da76410c181273ba90b1'
         owner_id: 44036562
         repo_id: 197814629
-    'actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5':
-        ref: 'v7.1.0'
-        commit: 'sha1-d8cbb8045d7f43706b9177cceb36c1f91a6644d5'
-        owner_id: 44036562
-        repo_id: 192624594
     'docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc':
         ref: 'v7.4.0'
         commit: 'sha1-c3c9e263c25d99ce0380d002d59b67737d91b0dc'
@@ -52,28 +43,16 @@ dependencies:
         commit: 'sha1-f87e5991a6d7451dcb8d9637bfbc97413f497069'
         owner_id: 5429470
         repo_id: 288485773
-    'extractions/setup-crate@0551596312d4008a6dfbc4d3c38fa20eaef46d2d':
-        ref: 'v2.0.0'
-        commit: 'sha1-0551596312d4008a6dfbc4d3c38fa20eaef46d2d'
-        owner_id: 64203070
-        repo_id: 341105718
-    'extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3':
-        ref: 'v4.0.0'
-        commit: 'sha1-53165ef7e734c5c07cb06b3c8e7b647c5aa16db3'
-        owner_id: 64203070
-        repo_id: 258510356
-        uses:
-            - 'extractions/setup-crate@0551596312d4008a6dfbc4d3c38fa20eaef46d2d'
     'googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7':
         ref: 'v5.0.0'
         commit: 'sha1-45996ed1f6d02564a971a2fa1b5860e934307cf7'
         owner_id: 16785467
         repo_id: 262236530
-    'oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6':
-        ref: 'v2.2.0'
-        commit: 'sha1-0c5077e51419868618aeaa5fe8019c62421857d6'
-        owner_id: 108928776
-        repo_id: 512644635
+    'jdx/mise-action@3277a0f272901982804abc53abd93520db809be4':
+        ref: 'v5.4.0'
+        commit: 'sha1-3277a0f272901982804abc53abd93520db809be4'
+        owner_id: 216188
+        repo_id: 738284564
     'softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3':
         ref: 'v3.0.4'
         commit: 'sha1-8a0cd651e5b2365bd640854a3fa5dfc70e4875f3'

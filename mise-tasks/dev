@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+#MISE description="Run the backend (go run) and the frontend dev server (next dev) concurrently"
+#MISE raw=true
+set -uo pipefail
+
+# Only dev and dev-stop read .env (MASTER_KEY etc.); it is deliberately not
+# loaded globally, so it stays out of check/build tasks and your shell.
+if [ ! -f .env ]; then
+    echo "No .env found. Run: cp .env.example .env  (then edit MASTER_KEY if you want a non-default value)" >&2
+    exit 1
+fi
+set -a
+# shellcheck disable=SC1091
+. ./.env
+set +a
+
+backend_port="${PORT:-8080}"
+frontend_port="${FRONTEND_PORT:-3000}"
+# Catch the "previous `mise run dev` didn't shut down cleanly" case (e.g. the
+# terminal was closed instead of Ctrl-C'd, orphaning its children) before
+# it turns into a confusing bind-error cascade from the backend itself.
+if command -v lsof >/dev/null 2>&1; then
+    for p in "$backend_port" "$frontend_port"; do
+        pid="$(lsof -tiTCP:"$p" -sTCP:LISTEN 2>/dev/null || true)"
+        if [ -n "$pid" ]; then
+            echo "Port $p is already in use (pid $pid) - probably a stale process from a previous 'mise run dev' that didn't exit cleanly." >&2
+            echo "Run 'mise run dev-stop' to clear it, then try again." >&2
+            exit 1
+        fi
+    done
+fi
+
+# Ctrl-C reaches this script as SIGINT to the whole process group and the
+# traps below clean up. A plain `kill <mise pid>` is NOT forwarded by mise to
+# the task and would orphan the children; `mise run dev-stop` clears those.
+trap 'kill 0 2>/dev/null' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+(DATA_DIR="${DATA_DIR:-.data}" PORT="$backend_port" go run ./cmd/loxbak) &
+backend_pid=$!
+# Next dev also honors a PORT env var - set it explicitly to
+# frontend_port rather than letting it fall through from whatever PORT
+# happens to be set in the ambient shell (which would otherwise collide
+# with the backend's own PORT).
+(cd web && PORT="$frontend_port" bun run dev) &
+frontend_pid=$!
+# No `wait -n` here: macOS ships bash 3.2 (wait -n needs bash >=4.3), so
+# poll instead. Whichever side dies first, kill the other and propagate
+# its exit code, rather than hanging until the survivor is Ctrl-C'd.
+while kill -0 "$backend_pid" 2>/dev/null && kill -0 "$frontend_pid" 2>/dev/null; do
+    sleep 1
+done
+if kill -0 "$backend_pid" 2>/dev/null; then
+    wait "$frontend_pid"; exit $?
+else
+    wait "$backend_pid"; exit $?
+fi

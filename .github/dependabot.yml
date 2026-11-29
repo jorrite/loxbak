@@ -63,3 +63,12 @@ updates:
       docker-minor-patch:
         patterns: ["*"]
         update-types: ["minor", "patch"]
+    ignore:
+      # oven/bun is pinned to the same version as `bun` in mise.toml. Dependabot
+      # has no mise ecosystem, so a bump here alone would drift. Bun bumps are
+      # deliberate and happen together with mise.toml and mise.lock. (Patch
+      # bumps would still come through; there are none for 1.3.x.)
+      - dependency-name: "oven/bun"
+        update-types:
+          - "version-update:semver-major"
+          - "version-update:semver-minor"

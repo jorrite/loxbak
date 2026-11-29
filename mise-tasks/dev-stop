@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+#MISE description="Kill anything left listening on the dev ports from a dev run that did not exit cleanly"
+# Kills whatever listens on the dev ports, e.g. after the terminal was closed
+# rather than Ctrl-C'd during `mise run dev`.
+set -uo pipefail
+
+# Read .env so PORT/FRONTEND_PORT overrides match what `dev` used.
+if [ -f .env ]; then
+    set -a
+    # shellcheck disable=SC1091
+    . ./.env
+    set +a
+fi
+
+if ! command -v lsof >/dev/null 2>&1; then
+    echo "lsof not found - can't detect stale processes automatically." >&2
+    exit 1
+fi
+found=0
+for p in "${PORT:-8080}" "${FRONTEND_PORT:-3000}"; do
+    pid="$(lsof -tiTCP:"$p" -sTCP:LISTEN 2>/dev/null || true)"
+    if [ -n "$pid" ]; then
+        echo "killing pid $pid on port $p"
+        kill "$pid"
+        found=1
+    fi
+done
+if [ "$found" = 0 ]; then
+    echo "nothing found on ports ${PORT:-8080}/${FRONTEND_PORT:-3000}"
+fi
