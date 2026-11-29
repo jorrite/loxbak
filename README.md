@@ -79,6 +79,49 @@ mise run docker-build  # multi-arch (amd64/arm64) Docker image
 Mount `/data` (or your `DATA_DIR`) as a persistent volume — it holds the
 SQLite database and any `local`-destination backup archives.
 
+## Verifying a release
+
+Each release attaches a signed [packslip](https://packslip.dev) manifest,
+`packslip.sigstore.json`, covering the Linux `.tar.gz` tarballs. It is signed
+keylessly from GitHub Actions (Sigstore), so there are no long-lived keys.
+Download the manifest and a tarball from the release, then:
+
+```sh
+packslip verify packslip.sigstore.json --artifact <tarball>
+```
+
+To also pin the signing workflow file, add
+`--identity-prefix https://github.com/jorrite/loxbak/.github/workflows/release.yml@`.
+
+`packslip verify` does **not** check build provenance. `gh attestation verify`
+does, so run both:
+
+```sh
+gh attestation verify <tarball> --repo jorrite/loxbak
+```
+
+The signer identity (for the tarballs and the image) is tied to
+`.github/workflows/release.yml`. Renaming or moving that file breaks
+verification for consumers that pin it, and tools that
+remember the signer (such as `packslip install` and mise) will refuse later
+releases until you approve the change.
+
+### Container image
+
+The `ghcr.io/jorrite/loxbak` image is signed with
+[cosign](https://github.com/sigstore/cosign), also keylessly via GitHub Actions
+OIDC. Verify it with:
+
+```sh
+cosign verify ghcr.io/jorrite/loxbak:<tag> \
+  --certificate-identity https://github.com/jorrite/loxbak/.github/workflows/release.yml@refs/heads/main \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
+The signature is attached to the image digest, not to a tag. Verifying a tag
+resolves it to a digest first, and tags can move, so pinning by digest
+(`ghcr.io/jorrite/loxbak@sha256:...`) is stronger.
+
 ## License
 
 [MIT](./LICENSE).

@@ -14,8 +14,8 @@ jobs:
     env:
       MISE_TASK_RUN_AUTO_INSTALL: "false"
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+      - uses: actions/checkout@v7.0.1
+      - uses: jdx/mise-action@v5.4.0
         with:
           # Dependabot has no mise ecosystem and cannot track this input; bump by hand.
           version: 2026.11.10
@@ -30,8 +30,8 @@ jobs:
     env:
       MISE_TASK_RUN_AUTO_INSTALL: "false"
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+      - uses: actions/checkout@v7.0.1
+      - uses: jdx/mise-action@v5.4.0
         with:
           # Dependabot has no mise ecosystem and cannot track this input; bump by hand.
           version: 2026.11.10
@@ -42,11 +42,11 @@ jobs:
   docker:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: actions/checkout@v7.0.1
+      - uses: docker/setup-buildx-action@v4.4.1
       # Build only (no push, no secrets) to catch Dockerfile breakage before release.
       # amd64 only: arm64 under QEMU is slow and breakage is arch independent.
-      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+      - uses: docker/build-push-action@v7.4.0
         with:
           context: .
           platforms: linux/amd64
