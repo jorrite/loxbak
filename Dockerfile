@@ -7,7 +7,7 @@ RUN bun install --frozen-lockfile
 COPY web/ ./
 RUN bun run build
 
-FROM golang:1.23-bookworm AS backend-build
+FROM golang:1.26-bookworm AS backend-build
 ARG TARGETOS
 ARG TARGETARCH
 WORKDIR /src
