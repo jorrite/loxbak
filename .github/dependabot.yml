@@ -63,12 +63,3 @@ updates:
       docker-minor-patch:
         patterns: ["*"]
         update-types: ["minor", "patch"]
-    ignore:
-      # golang:1.23-bookworm is coupled to `go 1.23.0` in go.mod. Toolchain
-      # bumps are deliberate and happen together with go.mod. (The floating
-      # two-part tag means this ignores every proposal; kept so the intent
-      # survives a switch to a patch-pinned tag.)
-      - dependency-name: "golang"
-        update-types:
-          - "version-update:semver-major"
-          - "version-update:semver-minor"
