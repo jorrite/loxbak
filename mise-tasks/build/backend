@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+#MISE description="Embed the frontend static export into the backend and build the binary (bin/loxbak)"
+#MISE depends=["build:frontend"]
+# Cross-compiles via the ambient GOOS/GOARCH/CGO_ENABLED env vars, same as
+# any `go build` - set them before calling this for a non-host target
+# (see release.yml, which builds this once per release platform).
+set -euo pipefail
+tmp="$(mktemp -d)"
+backed_up=0
+# Restore the committed placeholder on every exit, including a failed
+# `go build`, so internal/web/static is never left holding the frontend export.
+restore() {
+    if [ "$backed_up" = 1 ]; then
+        rm -rf internal/web/static/*
+        cp -a "$tmp/." internal/web/static/
+    fi
+    rm -rf "$tmp"
+}
+trap restore EXIT
+cp -a internal/web/static/. "$tmp/"
+backed_up=1
+rm -rf internal/web/static/*
+cp -a web/out/. internal/web/static/
+go build -trimpath -ldflags="-s -w" -o bin/loxbak ./cmd/loxbak

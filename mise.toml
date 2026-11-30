@@ -1,0 +1,94 @@
+# Toolchain pins and task definitions (replaces the old justfile).
+# `mise install` sets up the toolchain, `mise tasks` lists the tasks.
+# CI (.github/workflows) calls these same tasks rather than keeping its own
+# copy of the commands, so local and CI cannot drift.
+#
+# Longer tasks (dev, dev-stop, build:backend) are bash files in mise-tasks/.
+
+[settings]
+lockfile = true
+# CI runs on linux-x64; linux-arm64 and macos-arm64 are for local development.
+# Pinning the set keeps `mise lock` and automatic locking reproducible.
+lockfile_platforms = ["linux-x64", "linux-arm64", "macos-arm64"]
+
+# These pins are coupled to other files and must change together:
+# - go: matches the `golang:1.26-bookworm` image in the Dockerfile (go.mod's
+#   `go 1.23.0` is only the minimum language version). The exact patch lives
+#   in mise.lock.
+# - bun: matches `oven/bun:1.3.14` in the Dockerfile.
+# After editing, run `mise lock` and commit mise.toml and mise.lock together.
+# Dependabot has no mise ecosystem, so these are bumped by hand.
+[tools]
+go = "1.26"
+bun = "1.3.14"
+
+[tasks.build]
+description = "Build the backend binary with the embedded frontend (bin/loxbak)"
+depends = ["build:backend"]
+
+# check:frontend and test:frontend need installed node_modules, and CI no
+# longer has a separate `bun install` step, so they depend on this.
+[tasks."install:frontend"]
+description = "Install frontend dependencies from the frozen lockfile"
+run = "cd web && bun install --frozen-lockfile"
+
+[tasks."build:frontend"]
+description = "Build the frontend static export only"
+run = "cd web && bun install --frozen-lockfile && bun run build"
+
+[tasks.docker-build]
+description = "Multi-arch Docker image build"
+run = "docker buildx build --platform linux/amd64,linux/arm64 -t loxbak:local ."
+
+# `./cmd/... ./internal/...`, not the bare `./...` wildcard: run from repo
+# root now that the module lives there (see Repo layout), `./...` also
+# recurses into web/node_modules looking for Go packages and finds one
+# (an npm package that happens to bundle a Go implementation alongside its
+# JS), so an unscoped `./...` can pick up and fail on code that has
+# nothing to do with this module.
+[tasks.fmt]
+description = "Format and autofix backend and frontend"
+run = [
+  "gofmt -l -w cmd internal && go vet ./cmd/... ./internal/...",
+  "cd web && bun run lint --fix",
+]
+
+# Read-only static checks: they fail rather than fix, unlike `fmt`. Split
+# into :backend/:frontend so CI can run each in its own (Go-only / bun-only)
+# job; `mise run check` runs both for local convenience. This is what CI
+# actually calls, via these tasks, rather than keeping its own separate copy
+# of these commands.
+[tasks."check:backend"]
+description = "Read-only backend checks (gofmt, go vet)"
+run = [
+  'test -z "$(gofmt -l cmd internal)"',
+  "go vet ./cmd/... ./internal/...",
+]
+
+[tasks."check:frontend"]
+description = "Read-only frontend checks (tsc, eslint)"
+depends = ["install:frontend"]
+run = [
+  "cd web && bunx tsc --noEmit",
+  "cd web && bun run lint",
+]
+
+[tasks.check]
+description = "Run all read-only checks"
+depends = ["check:backend", "check:frontend"]
+
+[tasks."test:backend"]
+description = "Build and test the backend"
+run = [
+  "go build ./cmd/... ./internal/...",
+  "go test ./cmd/... ./internal/...",
+]
+
+[tasks."test:frontend"]
+description = "Build the frontend (type-checks and compiles)"
+depends = ["install:frontend"]
+run = "cd web && bun run build"
+
+[tasks.test]
+description = "Run all tests"
+depends = ["test:backend", "test:frontend"]

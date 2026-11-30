@@ -48,14 +48,14 @@ separate database server, no message queue, nothing else to deploy.
 
 ## Prerequisites
 
-- `go`, `bun`, and `just` on your PATH (e.g. via [mise](https://mise.jdx.dev/))
+- [mise](https://mise.jdx.dev/) (run `mise install` to get the pinned `go` and `bun`; `mise tasks` lists the available tasks)
 - Docker (with buildx) for building the container image
 
 ## Development
 
 ```sh
 cp .env.example .env   # set MASTER_KEY
-just dev                # runs backend (go run) + frontend (next dev) concurrently
+mise run dev            # runs backend (go run) + frontend (next dev) concurrently
 ```
 
 - Frontend dev server: http://localhost:3000
@@ -64,8 +64,8 @@ just dev                # runs backend (go run) + frontend (next dev) concurrent
 ## Building
 
 ```sh
-just build          # frontend static export -> embedded into the Go binary at bin/loxbak
-just docker-build    # multi-arch (amd64/arm64) Docker image
+mise run build          # frontend static export -> embedded into the Go binary at bin/loxbak
+mise run docker-build  # multi-arch (amd64/arm64) Docker image
 ```
 
 ## Runtime configuration
