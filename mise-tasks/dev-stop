@@ -4,12 +4,23 @@
 # rather than Ctrl-C'd during `mise run dev`.
 set -uo pipefail
 
+# Load .env without overriding the ambient environment (like just's
+# dotenv-load): a variable is only taken from .env if it is unset. .env is
+# sourced in a subshell, one name at a time, so quoting and comments behave
+# as in a shell and nothing is eval'd in this process.
+load_env() {
+    local name
+    while IFS= read -r name; do
+        if [ -z "${!name+x}" ]; then
+            # shellcheck disable=SC1091
+            export "$name=$(. ./.env >/dev/null 2>&1; printf '%s' "${!name}")"
+        fi
+    done < <(sed -n 's/^[[:space:]]*\(export[[:space:]][[:space:]]*\)\{0,1\}\([A-Za-z_][A-Za-z0-9_]*\)=.*/\2/p' .env)
+}
+
 # Read .env so PORT/FRONTEND_PORT overrides match what `dev` used.
 if [ -f .env ]; then
-    set -a
-    # shellcheck disable=SC1091
-    . ./.env
-    set +a
+    load_env
 fi
 
 if ! command -v lsof >/dev/null 2>&1; then

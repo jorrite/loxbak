@@ -3,16 +3,27 @@
 #MISE raw=true
 set -uo pipefail
 
+# Load .env without overriding the ambient environment (like just's
+# dotenv-load): a variable is only taken from .env if it is unset. .env is
+# sourced in a subshell, one name at a time, so quoting and comments behave
+# as in a shell and nothing is eval'd in this process.
+load_env() {
+    local name
+    while IFS= read -r name; do
+        if [ -z "${!name+x}" ]; then
+            # shellcheck disable=SC1091
+            export "$name=$(. ./.env >/dev/null 2>&1; printf '%s' "${!name}")"
+        fi
+    done < <(sed -n 's/^[[:space:]]*\(export[[:space:]][[:space:]]*\)\{0,1\}\([A-Za-z_][A-Za-z0-9_]*\)=.*/\2/p' .env)
+}
+
 # Only dev and dev-stop read .env (MASTER_KEY etc.); it is deliberately not
 # loaded globally, so it stays out of check/build tasks and your shell.
 if [ ! -f .env ]; then
     echo "No .env found. Run: cp .env.example .env  (then edit MASTER_KEY if you want a non-default value)" >&2
     exit 1
 fi
-set -a
-# shellcheck disable=SC1091
-. ./.env
-set +a
+load_env
 
 backend_port="${PORT:-8080}"
 frontend_port="${FRONTEND_PORT:-3000}"
@@ -30,19 +41,37 @@ if command -v lsof >/dev/null 2>&1; then
     done
 fi
 
-# Ctrl-C reaches this script as SIGINT to the whole process group and the
-# traps below clean up. A plain `kill <mise pid>` is NOT forwarded by mise to
-# the task and would orphan the children; `mise run dev-stop` clears those.
-trap 'kill 0 2>/dev/null' EXIT
+# Each side runs in its own process group (`set -m`), so cleanup can signal
+# exactly those two groups. A plain `kill 0` would also SIGTERM this script
+# itself (clobbering the exit code propagated below) and, if mise shares the
+# task's process group, mise too. Ctrl-C (SIGINT to the foreground group)
+# and a closed terminal (SIGHUP) reach only this script now; the traps turn
+# them into an exit, and the EXIT trap then stops both groups. A plain
+# `kill <mise pid>` is NOT forwarded by mise to the task and would orphan the
+# children; `mise run dev-stop` clears those.
+backend_pid=""
+frontend_pid=""
+# shellcheck disable=SC2329  # invoked via trap
+cleanup() {
+    trap - EXIT
+    # shellcheck disable=SC2086
+    kill -TERM -- ${backend_pid:+-$backend_pid} ${frontend_pid:+-$frontend_pid} 2>/dev/null
+    return 0
+}
+trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
-(DATA_DIR="${DATA_DIR:-.data}" PORT="$backend_port" go run ./cmd/loxbak) &
+trap 'exit 129' HUP
+set -m
+# stdin from /dev/null: with job control the children are background groups
+# and would be stopped (SIGTTIN) if they ever read the terminal.
+(DATA_DIR="${DATA_DIR:-.data}" PORT="$backend_port" go run ./cmd/loxbak) </dev/null &
 backend_pid=$!
 # Next dev also honors a PORT env var - set it explicitly to
 # frontend_port rather than letting it fall through from whatever PORT
 # happens to be set in the ambient shell (which would otherwise collide
 # with the backend's own PORT).
-(cd web && PORT="$frontend_port" bun run dev) &
+(cd web && PORT="$frontend_port" bun run dev) </dev/null &
 frontend_pid=$!
 # No `wait -n` here: macOS ships bash 3.2 (wait -n needs bash >=4.3), so
 # poll instead. Whichever side dies first, kill the other and propagate

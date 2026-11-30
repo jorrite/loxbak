@@ -6,10 +6,19 @@
 # (see release.yml, which builds this once per release platform).
 set -euo pipefail
 tmp="$(mktemp -d)"
-trap 'rm -rf "$tmp"' EXIT
+backed_up=0
+# Restore the committed placeholder on every exit, including a failed
+# `go build`, so internal/web/static is never left holding the frontend export.
+restore() {
+    if [ "$backed_up" = 1 ]; then
+        rm -rf internal/web/static/*
+        cp -a "$tmp/." internal/web/static/
+    fi
+    rm -rf "$tmp"
+}
+trap restore EXIT
 cp -a internal/web/static/. "$tmp/"
+backed_up=1
 rm -rf internal/web/static/*
 cp -a web/out/. internal/web/static/
 go build -trimpath -ldflags="-s -w" -o bin/loxbak ./cmd/loxbak
-rm -rf internal/web/static/*
-cp -a "$tmp/." internal/web/static/
