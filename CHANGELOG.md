@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.1.0](https://github.com/jorrite/loxbak/compare/v1.0.0...v1.1.0) (2026-12-01)
+
+
+### Features
+
+* **ci:** sign release binaries and image with keyless OIDC ([#20](https://github.com/jorrite/loxbak/issues/20)) ([f12e426](https://github.com/jorrite/loxbak/commit/f12e426f06ad56109968d2e858a0e45493adaf57))
+
+
+### Bug Fixes
+
+* **docker:** build on golang 1.26 ([#13](https://github.com/jorrite/loxbak/issues/13)) ([741d47f](https://github.com/jorrite/loxbak/commit/741d47f28555efaed6035939170b2785cbb11a43))
+
 ## 1.0.0 (2026-07-18)
 
 
