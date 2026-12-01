@@ -12,14 +12,14 @@ lockfile = true
 lockfile_platforms = ["linux-x64", "linux-arm64", "macos-arm64"]
 
 # These pins are coupled to other files and must change together:
-# - go: matches the `golang:1.26-bookworm` image in the Dockerfile (go.mod's
-#   `go 1.23.0` is only the minimum language version). The exact patch lives
+# - go: matches the `golang:1.27-bookworm` image in the Dockerfile (go.mod's
+#   `go 1.26.0` is only the minimum language version). The exact patch lives
 #   in mise.lock.
 # - bun: matches `oven/bun:1.3.14` in the Dockerfile.
 # After editing, run `mise lock` and commit mise.toml and mise.lock together.
 # Dependabot has no mise ecosystem, so these are bumped by hand.
 [tools]
-go = "1.26"
+go = "1.27"
 bun = "1.3.14"
 
 [tasks.build]

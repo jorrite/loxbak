@@ -84,3 +84,14 @@ updates:
         update-types:
           - "version-update:semver-major"
           - "version-update:semver-minor"
+      # The golang image is pinned together with `go` in mise.toml. Dependabot
+      # has no mise ecosystem, so a bump here alone would drift. Go bumps are
+      # deliberate and touch the Dockerfile, mise.toml and mise.lock together.
+      # Patch bumps are not an issue because the tag is the floating
+      # `golang:<minor>-bookworm`. If a gomod bump needs a newer Go than the
+      # image has, the `docker` CI job fails and the image needs a bump in its
+      # own PR on main.
+      - dependency-name: "golang"
+        update-types:
+          - "version-update:semver-major"
+          - "version-update:semver-minor"
