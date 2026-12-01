@@ -19,7 +19,7 @@ jobs:
       tag_name: ${{ steps.release.outputs.tag_name }}
     steps:
       - id: release
-        uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
+        uses: googleapis/release-please-action@v5.0.0
         with:
           release-type: simple
 
@@ -37,8 +37,8 @@ jobs:
           - goos: linux
             goarch: arm64
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+      - uses: actions/checkout@v7.0.1
+      - uses: jdx/mise-action@v5.4.0
         with:
           # Dependabot has no mise ecosystem and cannot track this input; bump by hand.
           version: 2026.11.10
@@ -62,7 +62,7 @@ jobs:
           tar czf "$asset" loxbak README.md LICENSE
           rm loxbak
           sha256sum "$asset" > "$asset.sha256"
-      - uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
+      - uses: softprops/action-gh-release@v3.0.4
         with:
           tag_name: ${{ needs.release-please.outputs.tag_name }}
           files: |
@@ -76,25 +76,78 @@ jobs:
     permissions:
       contents: read
       packages: write
+      id-token: write # keyless cosign signing with the workflow's OIDC identity
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+      - uses: actions/checkout@v7.0.1
+      - uses: docker/setup-buildx-action@v4.4.1
+      - uses: docker/login-action@v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+      - uses: docker/metadata-action@v6.2.0
         id: meta
         with:
           images: ghcr.io/${{ github.repository }}
           tags: |
             type=raw,value=${{ needs.release-please.outputs.tag_name }}
             type=raw,value=latest
-      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+      - uses: docker/build-push-action@v7.4.0
+        id: build
         with:
           context: .
           platforms: linux/amd64,linux/arm64
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+      - uses: sigstore/cosign-installer@v4.1.4
+      - name: Sign the image digest
+        env:
+          IMAGE: ghcr.io/${{ github.repository }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: cosign sign --yes "${IMAGE}@${DIGEST}"
+
+  packslip:
+    needs: [release-please, publish-binaries]
+    if: needs.release-please.outputs.release_created == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read # download the release assets; cannot change the release
+      id-token: write # keyless signing with the workflow's OIDC identity
+      attestations: write # provenance attestation over the downloaded release tarballs (made here, not at build time)
+    steps:
+      - uses: jdx/packslip@v1.11.6
+        id: packslip
+        with:
+          # Required: this workflow runs on push to main, not on the release tag.
+          tag: ${{ needs.release-please.outputs.tag_name }}
+          # Exact globs so the .sha256 files are never swept into the signed set.
+          download: loxbak_*_linux_amd64.tar.gz loxbak_*_linux_arm64.tar.gz
+          bin: loxbak
+          upload: false
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: packslip-bundle
+          path: ${{ steps.packslip.outputs.bundle }}
+          if-no-files-found: error
+
+  publish-packslip:
+    needs: [release-please, packslip]
+    if: needs.release-please.outputs.release_created == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # upload the bundle to the release
+    steps:
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: packslip-bundle
+          path: packslip
+      - name: Upload the signed bundle
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.release-please.outputs.tag_name }}
+        run: |
+          set -euo pipefail
+          test -f packslip/packslip.sigstore.json
+          gh release upload "$TAG" packslip/packslip.sigstore.json \
+            --repo "$GITHUB_REPOSITORY" --clobber
