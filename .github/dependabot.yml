@@ -33,6 +33,18 @@ updates:
       web-minor-patch:
         patterns: ["*"]
         update-types: ["minor", "patch"]
+    ignore:
+      # TypeScript 7.0 is the native rewrite and has no JS API, so
+      # @typescript-eslint/typescript-estree crashes under it ("Cannot read
+      # properties of undefined (reading Cjs)") and `mise run check:frontend`
+      # fails. We are waiting for TypeScript 7.1 plus a typescript-eslint
+      # release that supports it (its typescript-estree already declares an
+      # optional peer `@typescript/native` = typescript >=7.1.0). Only the 7.0
+      # line is ignored, so 7.1.0 is proposed automatically. Remove this rule
+      # once 7.1 ships and typescript-eslint's `typescript` peer range admits
+      # it; if 7.1.0 is proposed before then, its PR will fail the same way.
+      - dependency-name: "typescript"
+        versions: ["7.0.x"]
 
   - package-ecosystem: github-actions
     directory: /
