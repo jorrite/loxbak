@@ -114,7 +114,7 @@ jobs:
     permissions:
       contents: read # download the release assets; cannot change the release
       id-token: write # keyless signing with the workflow's OIDC identity
-      attestations: write # build provenance for the downloaded tarballs
+      attestations: write # provenance attestation over the downloaded release tarballs (made here, not at build time)
     steps:
       - uses: jdx/packslip@v1.11.6
         id: packslip

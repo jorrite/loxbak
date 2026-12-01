@@ -93,12 +93,17 @@ packslip verify packslip.sigstore.json --artifact <tarball>
 To also pin the signing workflow file, add
 `--identity-prefix https://github.com/jorrite/loxbak/.github/workflows/release.yml@`.
 
-`packslip verify` does **not** check build provenance. `gh attestation verify`
-does, so run both:
+`packslip verify` does **not** check the provenance attestation.
+`gh attestation verify` does, so run both:
 
 ```sh
 gh attestation verify <tarball> --repo jorrite/loxbak
 ```
+
+The attestation is created by the `packslip` job in `release.yml` over the
+tarballs it downloads from the published release, not at build time in the job
+that built them. It shows that `release.yml` in this repository attested those
+exact files. It does not show that the same job built them.
 
 The signer identity (for the tarballs and the image) is tied to
 `.github/workflows/release.yml`. Renaming or moving that file breaks
@@ -110,7 +115,9 @@ releases until you approve the change.
 
 The `ghcr.io/jorrite/loxbak` image is signed with
 [cosign](https://github.com/sigstore/cosign), also keylessly via GitHub Actions
-OIDC. Verify it with:
+OIDC. Images are signed with cosign v3 (v3.1.5), which stores the signature as
+a Sigstore bundle attached to the image as an OCI referrer, so verify with
+cosign v3 or newer. Older cosign releases may not find it. Verify with:
 
 ```sh
 cosign verify ghcr.io/jorrite/loxbak:<tag> \

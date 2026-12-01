@@ -39,6 +39,22 @@ jobs:
       - run: mise run check:frontend
       - run: mise run test:frontend
 
+  actions-lock:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      # Fails when actions.lock is stale or a locked pin no longer verifies upstream.
+      # A Dependabot tag bump fails this check until actions.lock is regenerated
+      # with `gh actions-lock`. Bump the pinned extension release by hand.
+      - name: Verify actions.lock
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh extension install github/gh-actions-lock --pin v0.5.1
+          gh actions-lock --verify
+
   docker:
     runs-on: ubuntu-latest
     steps:
