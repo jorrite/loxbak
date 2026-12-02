@@ -12,17 +12,16 @@
 # with `bun`. The FROM lines stay literal, with no ARG in them, so Dependabot can
 # refresh them.
 #
-# UNPINNED: the three FROM lines carry plain tags, no @sha256 digests yet (the
-# owner supplies the digests). Add them in the form
-# `image:tag@sha256:<digest>` before relying on this image for releases.
-FROM --platform=$BUILDPLATFORM oven/bun:1.3.14 AS web
+# The three FROM lines are pinned by the digest of the image index (Dependabot's
+# docker ecosystem refreshes them).
+FROM --platform=$BUILDPLATFORM oven/bun:1.3.14@sha256:e10577f0db68676a7024391c6e5cb4b879ebd17188ab750cf10024a6d700e5c4 AS web
 WORKDIR /src/web
 COPY web/package.json web/bun.lock ./
 RUN bun install --frozen-lockfile
 COPY web/ ./
 RUN bun run build
 
-FROM --platform=$BUILDPLATFORM golang:1.27-trixie AS build
+FROM --platform=$BUILDPLATFORM golang:1.27-trixie@sha256:0265811751813d84b20ece57dc7af6c2f9832595c5e8dc3d138f05aca9f9bf28 AS build
 
 ARG TARGETOS
 ARG TARGETARCH
@@ -51,7 +50,7 @@ RUN set -eu; \
 # installs have a root-owned /data volume, and a nonroot user could not write to
 # it, which would break upgrades. Do not switch to :nonroot without a data
 # migration.
-FROM gcr.io/distroless/static-debian13
+FROM gcr.io/distroless/static-debian13@sha256:4c2cd1dee442c9a99924a378c7c126fac8fef14771579ef567c3f2bdd7a5122a
 
 COPY --from=build /out/loxbak /loxbak
 

@@ -580,8 +580,8 @@ cross-compiles on the build platform, and the runtime image is
 difference from the reference repo. `/data` is root-owned in existing installs, so a
 nonroot user could not write to it and upgrades would break. Do not switch to
 `:nonroot` without a data migration. The `FROM` lines are literal (no `ARG` in
-them) so Dependabot can refresh them, and they are meant to be pinned by
-digest; **until the owner supplies the digests they carry plain tags**. The
+them) so Dependabot can refresh them, and they are pinned by the
+digest of the image index, which Dependabot's `docker` ecosystem refreshes. The
 `golang` tag is kept in step with `go.mod` and `mise.toml` by
 `check:go-version` (it needs a two-part tag such as `1.27-trixie`), the
 `oven/bun` tag with `bun` in `mise.toml` by hand. `ARG VERSION` becomes
