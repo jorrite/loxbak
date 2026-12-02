@@ -1,0 +1,56 @@
+# Release config for the binary archives. Run by the goreleaser job of
+# .github/workflows/release.yml against the draft release that release-please
+# created, and by ci.yml as an archives-only snapshot build on pull requests. The
+# container image is not built here: see the Dockerfile and the image job of
+# release.yml.
+#
+# The frontend export must be embedded before goreleaser compiles. That is not
+# done here: `mise run snapshot` and `mise run release` build it and wrap
+# goreleaser in scripts/with-embedded-frontend. Do not run goreleaser directly.
+version: 2
+
+project_name: loxbak
+
+builds:
+  - id: loxbak
+    main: ./cmd/loxbak
+    binary: loxbak
+    env:
+      - CGO_ENABLED=0
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w -X main.version={{ .Version }}
+    mod_timestamp: "{{ .CommitTimestamp }}"
+    # linux_arm_7 must be listed explicitly: goreleaser's default GOARM is 6.
+    targets:
+      - linux_amd64_v1
+      - linux_arm64
+      - linux_arm_7
+      - darwin_arm64
+
+# Keep the default archive name_template: it keeps the "armv7" suffix
+# (loxbak_X_linux_armv7.tar.gz). A bare "..._linux_arm" would be read as armv6
+# by packslip. Default format is tar.gz with the binary at the archive root.
+# files is explicit so the archives hold what the pre-goreleaser tarballs held
+# (binary, README.md, LICENSE); the default list would add CHANGELOG.md.
+archives:
+  - id: loxbak
+    formats:
+      - tar.gz
+    files:
+      - README.md
+      - LICENSE
+
+# release-please writes the release notes.
+changelog:
+  disable: true
+
+# release-please creates the (draft) release and tag; goreleaser only attaches
+# assets to it. release.yml publishes the draft once the archives are signed and
+# the image is pushed and signed.
+release:
+  draft: true
+  use_existing_draft: true
+  replace_existing_artifacts: true
+  mode: keep-existing

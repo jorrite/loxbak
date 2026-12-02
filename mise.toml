@@ -1,69 +1,111 @@
-# Toolchain pins and task definitions (replaces the old justfile).
-# `mise install` sets up the toolchain, `mise tasks` lists the tasks.
-# CI (.github/workflows) calls these same tasks rather than keeping its own
-# copy of the commands, so local and CI cannot drift.
+# Tool versions and task commands for loxbak. CI (ci.yml) and the release
+# (release.yml) run these same tasks through jdx/mise-action, so a contributor's
+# `mise run ci` is what CI runs. The workflow steps that are not mise tasks: the
+# docker job in ci.yml and the image job's build and signing steps in release.yml
+# (docker/build-push-action and cosign), the packslip step in release.yml, the
+# publish guard in release.yml and the `gh actions-lock --verify` step in ci.yml.
+# mise.lock pins exact versions, URLs and checksums; bump tools as described in
+# README.md and commit both files.
 #
 # Longer tasks (dev, dev-stop, build:backend) are bash files in mise-tasks/.
+min_version = "2026.11.10"
 
 [settings]
+# Without lockfile = true, a plain `mise install` would not write mise.lock.
 lockfile = true
-# CI runs on linux-x64; linux-arm64 and macos-arm64 are for local development.
-# Pinning the set keeps `mise lock` and automatic locking reproducible.
-lockfile_platforms = ["linux-x64", "linux-arm64", "macos-arm64"]
+# Plain `mise lock` and `mise use` keep exactly these two platforms in mise.lock.
+lockfile_platforms = ["linux-x64", "macos-arm64"]
+
+[tool_config]
+# Even a plain `mise install` fails on a gap in mise.lock instead of editing it.
+locked = true
 
 # These pins are coupled to other files and must change together:
-# - go: matches the `golang:1.27-bookworm` image in the Dockerfile (go.mod's
-#   `go 1.26.0` is only the minimum language version). The exact patch lives
-#   in mise.lock.
-# - bun: matches `oven/bun:1.3.14` in the Dockerfile.
+# - go: floating patch, mise.lock pins the exact 1.27.x. go.mod stays `go 1.27`,
+#   the minimum supported version, and the Dockerfile builds with `golang:1.27-*`;
+#   check:go-version keeps the three in step.
+# - bun: matches `oven/bun:1.3.14` in the Dockerfile (nothing checks this one).
 # After editing, run `mise lock` and commit mise.toml and mise.lock together.
 # Dependabot has no mise ecosystem, so these are bumped by hand.
 [tools]
 go = "1.27"
 bun = "1.3.14"
+goreleaser = "2.20.3"
 
+[env]
+# A go.mod bump without a mise.toml bump fails loudly instead of downloading an
+# unpinned toolchain.
+GOTOOLCHAIN = "local"
+
+# `./cmd/... ./internal/...`, not the bare `./...` wildcard: run from repo root,
+# `./...` also recurses into web/node_modules looking for Go packages and finds
+# one (an npm package that happens to bundle a Go implementation alongside its
+# JS), so an unscoped `./...` can pick up and fail on code that has nothing to do
+# with this module. gofmt has the same problem and is scoped to `cmd internal`.
 [tasks.build]
 description = "Build the backend binary with the embedded frontend (bin/loxbak)"
 depends = ["build:backend"]
 
-# check:frontend and test:frontend need installed node_modules, and CI no
-# longer has a separate `bun install` step, so they depend on this.
+[tasks.compile]
+description = "Compile every Go package without the embedded frontend (needs no bun)"
+run = "go build ./cmd/... ./internal/..."
+
+[tasks.test]
+description = "Run the Go tests with the race detector"
+run = "go test -race ./cmd/... ./internal/..."
+
+[tasks.vet]
+description = "Run go vet"
+run = "go vet ./cmd/... ./internal/..."
+
+[tasks.fmt]
+description = "Fail and list the Go files gofmt would change"
+run = '''
+unformatted="$(gofmt -l cmd internal)"
+if [ -n "$unformatted" ]; then
+  echo "gofmt needed:"; echo "$unformatted"; exit 1
+fi
+'''
+
+[tasks."fmt:fix"]
+description = "Format the Go files with gofmt and autofix the frontend with eslint"
+depends = ["install:frontend"]
+run = [
+  "gofmt -w cmd internal",
+  "cd web && bun run lint --fix",
+]
+
+[tasks."check:go-version"]
+description = "Fail when go.mod, mise.toml and the Dockerfile's golang image disagree on the Go major.minor"
+run = '''
+mod="$(awk '$1=="go"{print $2; exit}' go.mod | cut -d. -f1,2)"
+pin="$(mise config get tools.go | cut -d. -f1,2)"
+img="$(sed -n 's/^FROM .*golang:\([0-9][0-9]*\.[0-9][0-9]*\)[-@ ].*/\1/p' Dockerfile | head -n 1)"
+if [ "$mod" != "$pin" ]; then
+  echo "go.mod says go $mod, mise.toml pins go $pin" >&2; exit 1
+fi
+if [ -z "$img" ]; then
+  echo "cannot read golang:X.Y from the Dockerfile (need a literal FROM line with a two-part tag such as golang:1.27-trixie, not 1.27.1-trixie)" >&2; exit 1
+fi
+if [ "$mod" != "$img" ]; then
+  echo "go.mod says go $mod, the Dockerfile builds with golang:$img" >&2; exit 1
+fi
+'''
+
+[tasks."check:lock"]
+description = "Fail when mise.lock does not cover mise.toml on every locked platform"
+run = "mise lock --check"
+
+# check:frontend and test:frontend need installed node_modules, and CI has no
+# separate `bun install` step, so they depend on this.
 [tasks."install:frontend"]
 description = "Install frontend dependencies from the frozen lockfile"
 run = "cd web && bun install --frozen-lockfile"
 
 [tasks."build:frontend"]
 description = "Build the frontend static export only"
-run = "cd web && bun install --frozen-lockfile && bun run build"
-
-[tasks.docker-build]
-description = "Multi-arch Docker image build"
-run = "docker buildx build --platform linux/amd64,linux/arm64 -t loxbak:local ."
-
-# `./cmd/... ./internal/...`, not the bare `./...` wildcard: run from repo
-# root now that the module lives there (see Repo layout), `./...` also
-# recurses into web/node_modules looking for Go packages and finds one
-# (an npm package that happens to bundle a Go implementation alongside its
-# JS), so an unscoped `./...` can pick up and fail on code that has
-# nothing to do with this module.
-[tasks.fmt]
-description = "Format and autofix backend and frontend"
-run = [
-  "gofmt -l -w cmd internal && go vet ./cmd/... ./internal/...",
-  "cd web && bun run lint --fix",
-]
-
-# Read-only static checks: they fail rather than fix, unlike `fmt`. Split
-# into :backend/:frontend so CI can run each in its own (Go-only / bun-only)
-# job; `mise run check` runs both for local convenience. This is what CI
-# actually calls, via these tasks, rather than keeping its own separate copy
-# of these commands.
-[tasks."check:backend"]
-description = "Read-only backend checks (gofmt, go vet)"
-run = [
-  'test -z "$(gofmt -l cmd internal)"',
-  "go vet ./cmd/... ./internal/...",
-]
+depends = ["install:frontend"]
+run = "cd web && bun run build"
 
 [tasks."check:frontend"]
 description = "Read-only frontend checks (tsc, eslint)"
@@ -73,22 +115,60 @@ run = [
   "cd web && bun run lint",
 ]
 
-[tasks.check]
-description = "Run all read-only checks"
-depends = ["check:backend", "check:frontend"]
-
-[tasks."test:backend"]
-description = "Build and test the backend"
-run = [
-  "go build ./cmd/... ./internal/...",
-  "go test ./cmd/... ./internal/...",
-]
-
 [tasks."test:frontend"]
 description = "Build the frontend (type-checks and compiles)"
 depends = ["install:frontend"]
 run = "cd web && bun run build"
 
-[tasks.test]
-description = "Run all tests"
-depends = ["test:backend", "test:frontend"]
+# Two toolchains, two CI jobs: the go job of ci.yml runs ci:go with only Go
+# installed, the web job runs ci:web with only bun. `ci` is both, for local use.
+[tasks."ci:go"]
+description = "The checks of the go job in ci.yml (needs only Go)"
+depends = ["check:go-version", "check:lock", "fmt", "vet", "test", "compile"]
+
+[tasks."ci:web"]
+description = "The checks of the web job in ci.yml (needs only bun)"
+depends = ["check:frontend", "test:frontend"]
+
+[tasks.ci]
+description = "The checks of the go and web jobs in ci.yml (not the goreleaser snapshot or the docker build)"
+depends = ["ci:go", "ci:web"]
+
+# goreleaser compiles the Go code, so the frontend export has to be embedded
+# first. scripts/with-embedded-frontend does that around the command and restores
+# the committed placeholder afterwards; see its header for why release validation
+# stays on.
+[tasks.snapshot]
+description = "Build the release archives locally with goreleaser, without publishing (the image is `docker`)"
+depends = ["build:frontend"]
+run = [
+  "goreleaser check",
+  "bash scripts/with-embedded-frontend goreleaser release --snapshot --clean",
+]
+
+# Not part of `ci`: it needs a Docker daemon. CI covers the same build with the
+# docker job in ci.yml (3 platforms, no push), the release with the image job in
+# release.yml.
+[tasks.docker]
+description = "Build the image locally as loxbak:dev (never pushes; needs Docker)"
+usage = '''
+flag "--platform <platform>" help="build for this platform only, e.g. linux/arm/v7 (default: the host's)"
+'''
+run = '''docker build --build-arg VERSION=dev ${usage_platform:+--platform "$usage_platform"} -t loxbak:dev .'''
+
+[tasks.release]
+description = "Publish a release with goreleaser (used by release.yml, not for local use)"
+depends = ["build:frontend"]
+run = "bash scripts/with-embedded-frontend goreleaser release --clean"
+
+# The two actions-lock tasks are for local use only and not part of `ci`: they need
+# the network and an authenticated gh. CI verifies the lock in the actions-lock job
+# of ci.yml, which pins the gh extension; ci.yml is the source of truth for that
+# version, so bump it there and in these two descriptions together.
+[tasks."actions-lock"]
+description = "Regenerate .github/workflows/actions.lock (local only: needs network and an authenticated gh; CI pins the extension to v0.5.1, so run `gh extension install github/gh-actions-lock --pin v0.5.1` or `gh extension upgrade actions-lock` first)"
+run = "gh actions-lock"
+
+[tasks."actions-lock:verify"]
+description = "Verify .github/workflows/actions.lock against the workflows and upstream (local only: needs network and an authenticated gh; the extension should match the v0.5.1 that CI pins)"
+run = "gh actions-lock --verify"

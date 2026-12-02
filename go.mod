@@ -1,6 +1,6 @@
 module loxbak
 
-go 1.26.0
+go 1.27
 
 require (
 	github.com/jlaffaye/ftp v0.2.4

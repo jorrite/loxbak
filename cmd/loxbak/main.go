@@ -21,6 +21,10 @@ import (
 
 const settingsSessionSecretKey = "session_signing_secret"
 
+// version is set at build time with -X main.version=<version> (goreleaser and
+// the Dockerfile do); a plain `go build` reports "dev".
+var version = "dev"
+
 func main() {
 	if err := run(); err != nil {
 		slog.Error("fatal error", "error", err)
@@ -29,6 +33,8 @@ func main() {
 }
 
 func run() error {
+	slog.Info("starting loxbak", "version", version)
+
 	masterKey := os.Getenv("MASTER_KEY")
 	if masterKey == "" {
 		slog.Error("MASTER_KEY environment variable is required but not set")
