@@ -47,9 +47,10 @@ RUN set -eu; \
     if [ "$TARGETARCH" = arm ]; then export GOARM="${TARGETVARIANT#v}"; fi; \
     go build -trimpath -buildvcs=false -ldflags "-s -w -X main.version=${VERSION}" -o /out/loxbak ./cmd/loxbak
 
-# Deliberately NOT the :nonroot variant (solari uses it). Existing installs have a
-# root-owned /data volume, and a nonroot user could not write to it, which would
-# break upgrades. Do not switch to :nonroot without a data migration.
+# Deliberately NOT the :nonroot variant (the reference repo uses it). Existing
+# installs have a root-owned /data volume, and a nonroot user could not write to
+# it, which would break upgrades. Do not switch to :nonroot without a data
+# migration.
 FROM gcr.io/distroless/static-debian13
 
 COPY --from=build /out/loxbak /loxbak

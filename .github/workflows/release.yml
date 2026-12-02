@@ -153,9 +153,10 @@ jobs:
           sbom: false
       # Signs the digest of the multi-arch image index that was just pushed, never
       # a tag. Both tags (v<version> and latest) point at that one digest.
-      # --yes: without it cosign asks before uploading to the public Rekor log. Registry credentials come from docker/login-action
-      # above. If this step fails, the tags are already pushed and stay unsigned
-      # until the job is re-run.
+      # --yes: without it cosign asks before uploading to the public Rekor log.
+      # Registry credentials come from docker/login-action above. If this step
+      # fails, the tags are already pushed and stay unsigned until the job is
+      # re-run.
       - name: Sign the image digest
         env:
           DIGEST: ${{ steps.build.outputs.digest }}
@@ -172,8 +173,8 @@ jobs:
   # contents: read token, hence contents: write.
   #
   # UNVERIFIED shape: attest on, a draft release and the action's own upload in one
-  # job has no real run behind it. solari runs this job with attest: false (private
-  # repository) and loxbak's earlier attested job was a contents: read job with
+  # job has no real run behind it. The reference repo runs this job with attest: false
+  # (it is private) and loxbak's earlier attested job was a contents: read job with
   # upload: false and an artifact handoff. See the PR description.
   packslip:
     needs: [release-please, goreleaser]
@@ -191,7 +192,7 @@ jobs:
           commit: ${{ needs.release-please.outputs.sha }}
           download: loxbak_*.tar.gz
           bin: loxbak
-          # Differs from solari on purpose: this repository is public, so build
+          # Differs from the reference repo on purpose: this repository is public, so build
           # provenance is available and `gh attestation verify` is documented in
           # the README. Attests the downloaded archives only.
           attest: true

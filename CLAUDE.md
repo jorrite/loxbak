@@ -444,7 +444,7 @@ the release archives are `linux/amd64`, `linux/arm64`, `linux/arm/v7` and
 Two workflows, deliberately kept on opposite sides of a hard line: nothing
 that touches a secret ever runs against unreviewed PR content. The shape
 follows the user-level skill `go-binary-docker-standard` (reference
-implementation: the owner's `solari` repo); loxbak's deliberate differences are
+implementation: the reference repo); loxbak's deliberate differences are
 the two toolchains (Go and bun), the `bun` stage in the Dockerfile and the
 `distroless/static-debian13` base *without* `:nonroot` (below).
 
@@ -577,7 +577,7 @@ flag on every exit. Do not run `goreleaser` directly, and do not use
 `oven/bun` builds the Next.js export, `golang:1.27-trixie` embeds it and
 cross-compiles on the build platform, and the runtime image is
 `gcr.io/distroless/static-debian13` **without** `:nonroot` — a deliberate
-difference from solari. `/data` is root-owned in existing installs, so a
+difference from the reference repo. `/data` is root-owned in existing installs, so a
 nonroot user could not write to it and upgrades would break. Do not switch to
 `:nonroot` without a data migration. The `FROM` lines are literal (no `ARG` in
 them) so Dependabot can refresh them, and they are meant to be pinned by
@@ -607,8 +607,9 @@ as releasable), and don't add `include: scope` on top of the prefix (renders
 `chore(deps)(deps):`). No `labels:` key: an explicit list replaces
 Dependabot's defaults and is ignored for labels that don't exist, so omitting
 it lets Dependabot create and apply `dependencies` + the ecosystem label. The
-`docker` entry refreshes the digests of the Dockerfile's `FROM` lines. Both
-`golang` and `oven/bun` ignore minor/major bumps: they are pinned to the same
+`docker` entry refreshes the digests of the Dockerfile's `FROM` lines. `golang`
+ignores minor/major bumps and `oven/bun` also patch bumps (nothing checks the
+bun pin): they are pinned to the same
 versions as `go` and `bun` in `mise.toml`, Dependabot has no `mise` ecosystem
 (so it also can't track `mise.toml`/`mise.lock`, or the `jdx/mise-action`
 `version:` input), and a Dockerfile-only bump would drift. Go and bun bumps are

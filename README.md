@@ -92,7 +92,7 @@ on the minimum supported version. `mise.toml` also sets `GOTOOLCHAIN=local`, so 
 `mise.toml` bump fails instead of downloading an unpinned toolchain. The `Dockerfile` builds with a `golang:1.27` image
 (also with `GOTOOLCHAIN=local`) and `check:go-version` fails when its tag differs from `go.mod`; its `oven/bun` tag
 follows the `bun` pin in `mise.toml` by hand. Dependabot refreshes the base images of the `Dockerfile` (weekly, grouped,
-`chore(deps)` titles) but never moves the `golang` or `oven/bun` tag; a Go or bun bump is a manual change to
+`chore(deps)` titles) but never moves the `golang` tag (nor the `oven/bun` tag: its major, minor and patch bumps are all ignored, only the digest of the pinned tag is refreshed); a Go or bun bump is a manual change to
 `mise.toml`, `mise.lock` and the `Dockerfile` (and `go.mod` for Go).
 
 Tools in `mise.toml` are bumped by hand. Dependabot cannot track them, and it cannot track the `version:` input of
