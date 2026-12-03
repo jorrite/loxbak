@@ -48,24 +48,91 @@ separate database server, no message queue, nothing else to deploy.
 
 ## Prerequisites
 
-- [mise](https://mise.jdx.dev/) (run `mise install` to get the pinned `go` and `bun`; `mise tasks` lists the available tasks)
+- [mise](https://mise.jdx.dev/) (run `mise install` to get the pinned `go`, `bun` and `goreleaser`; `mise tasks` lists the available tasks)
 - Docker (with buildx) for building the container image
 
 ## Development
 
+Tool versions and task commands live in [`mise.toml`](mise.toml); [`mise.lock`](mise.lock) pins the exact versions,
+download URLs and checksums for `linux-x64` and `macos-arm64`. CI and the release run the same tasks, so what passes
+locally is what CI runs.
+
+1. Install [mise](https://mise.jdx.dev/getting-started.html) (2026.11.10 or newer).
+2. In the repository: `mise trust` (once), then `mise install`. This installs the pinned Go, bun and goreleaser.
+3. `cp .env.example .env` (set `MASTER_KEY`), then `mise run dev`; `mise tasks` lists everything else.
+
 ```sh
-cp .env.example .env   # set MASTER_KEY
 mise run dev            # runs backend (go run) + frontend (next dev) concurrently
+mise run dev-stop       # clears stale dev processes after an unclean exit
 ```
 
 - Frontend dev server: http://localhost:3000
 - Backend API/health: http://localhost:8080/api/health
 
+| Task | What it does |
+|---|---|
+| `ci` | What the `go` and `web` jobs of CI run (`ci:go` and `ci:web`). The goreleaser snapshot and the Docker build are separate CI jobs |
+| `ci:go` | `check:go-version`, `check:lock`, `fmt`, `vet`, `test`, `compile`. Needs only Go |
+| `ci:web` | `check:frontend`, `test:frontend`. Needs only bun |
+| `build` | Frontend static export embedded into the Go binary: `bin/loxbak` (alias of `build:backend`) |
+| `compile` | `go build ./cmd/... ./internal/...`, without the frontend |
+| `test` | `go test -race ./cmd/... ./internal/...` |
+| `vet` | `go vet ./cmd/... ./internal/...` |
+| `fmt` | Fails and lists the files `gofmt -l cmd internal` reports |
+| `fmt:fix` | `gofmt -w cmd internal`, then `bun run lint --fix` in `web/` |
+| `check:frontend` / `test:frontend` | `tsc` + eslint / the Next.js build (type-checks and compiles) |
+| `check:go-version` | Fails when the `go` line in `go.mod`, the Go pinned in `mise.toml` and the `golang:X.Y` image in the `Dockerfile` differ in major.minor |
+| `check:lock` | `mise lock --check`: fails when `mise.lock` does not cover `mise.toml` on both platforms |
+| `snapshot` | `goreleaser check`, then a snapshot build of the four release archives with the frontend embedded. Never publishes, needs no Docker |
+| `docker` | `docker build` of the image as `loxbak:dev` for the host platform (`--platform linux/arm/v7` for another one). Never pushes. Needs Docker and pulls the base images from Docker Hub and gcr.io |
+| `release` | Builds the frontend, then `goreleaser release --clean`. Run by `release.yml`, not for local use |
+
+Go is pinned as `go = "1.27"` in `mise.toml` (the lock holds the exact 1.27.x) and `go.mod` says `go 1.27`, so tests run
+on the minimum supported version. `mise.toml` also sets `GOTOOLCHAIN=local`, so a `go.mod` bump without a matching
+`mise.toml` bump fails instead of downloading an unpinned toolchain. The `Dockerfile` builds with a `golang:1.27` image
+(also with `GOTOOLCHAIN=local`) and `check:go-version` fails when its tag differs from `go.mod`; its `oven/bun` tag
+follows the `bun` pin in `mise.toml` by hand. Dependabot refreshes the base images of the `Dockerfile` (weekly, grouped,
+`chore(deps)` titles) but never moves the `golang` tag (nor the `oven/bun` tag: its major, minor and patch bumps are all ignored, only the digest of the pinned tag is refreshed); a Go or bun bump is a manual change to
+`mise.toml`, `mise.lock` and the `Dockerfile` (and `go.mod` for Go).
+
+Tools in `mise.toml` are bumped by hand. Dependabot cannot track them, and it cannot track the `version:` input of
+`jdx/mise-action` in the workflows either:
+
+```sh
+mise use goreleaser@X.Y.Z     # updates mise.toml and mise.lock
+mise lock --bump go           # new patch of the floating Go pin
+mise lock --check             # must pass
+```
+
+If you edit `mise.toml` by hand instead of using `mise use`, run `mise lock` afterwards (the platforms come from
+`lockfile_platforms`); editing alone leaves `mise.lock` stale and `mise install` fails. Commit `mise.toml` and
+`mise.lock` together.
+
+### Workflow lockfile
+
+The actions in `ci.yml` and `release.yml` are referenced by tag (`uses: owner/action@vX.Y.Z`), and
+`.github/workflows/actions.lock` pins the commit of each one, including the actions they call themselves. Dependabot
+proposes the action version bumps (weekly, grouped, `chore(ci)` titles so they never cut a release). The `actions-lock`
+job in `ci.yml` fails if the lock is ever stale or a locked pin no longer verifies upstream.
+
+Regenerate the lock after adding a workflow or changing any `uses:`:
+
+```sh
+mise run actions-lock         # gh actions-lock; needs network and an authenticated gh
+mise run actions-lock:verify  # gh actions-lock --verify
+```
+
+The `gh` extension must be at the version CI pins (`gh extension install github/gh-actions-lock --pin v0.5.1`, or
+`gh extension upgrade actions-lock`). `actions.lock` is machine-generated: never edit it by hand. These two tasks are
+not part of `mise run ci`, because they need the network and `gh` auth. The extension release pinned in `ci.yml` is
+bumped by hand.
+
 ## Building
 
 ```sh
 mise run build          # frontend static export -> embedded into the Go binary at bin/loxbak
-mise run docker-build  # multi-arch (amd64/arm64) Docker image
+mise run snapshot       # the release archives (linux amd64/arm64/armv7, darwin arm64) into dist/, no publishing
+mise run docker         # the image as loxbak:dev for the host platform (needs Docker)
 ```
 
 ## Runtime configuration
@@ -79,15 +146,46 @@ mise run docker-build  # multi-arch (amd64/arm64) Docker image
 Mount `/data` (or your `DATA_DIR`) as a persistent volume — it holds the
 SQLite database and any `local`-destination backup archives.
 
-## Verifying a release
+## Releases
 
-Each release attaches a signed [packslip](https://packslip.dev) manifest,
-`packslip.sigstore.json`, covering the Linux `.tar.gz` tarballs. It is signed
-keylessly from GitHub Actions (Sigstore), so there are no long-lived keys.
-Download the manifest and a tarball from the release, then:
+Releases are automated by [release-please](https://github.com/googleapis/release-please) and
+[goreleaser](https://goreleaser.com), in `.github/workflows/release.yml`. Nobody tags by hand. The goreleaser job
+installs the pinned tools with mise, builds the frontend and runs `mise run release` for the archives; the image is
+built by a separate `image` job from the `Dockerfile` with `docker/build-push-action` and signed with cosign
+(`sigstore/cosign-installer`). Pull requests run `mise run ci:go` and `mise run ci:web`, `mise run snapshot` (archives)
+and a Docker build of all three platforms that pushes nothing. release-please reads its config and manifest from
+`.github/release-please-config.json` and `.github/.release-please-manifest.json`.
+
+- Merge pull requests into `main` with a conventional-commit title (squash merge): `feat:` bumps the minor version,
+  `fix:` the patch.
+- release-please keeps a "release PR" open with the changelog and version. Merging it creates a draft release and its
+  tag; the same workflow then runs two jobs in parallel: goreleaser builds archives for `linux/amd64`, `linux/arm64`,
+  `linux/arm/v7` and `darwin/arm64`, and the `image` job pushes `ghcr.io/jorrite/loxbak:vX.Y.Z` and `:latest` for
+  `linux/amd64`, `linux/arm64` and `linux/arm/v7` and signs the image. The archives are signed once goreleaser is
+  done, and the draft is published when the archives and the image are both finished. Releases are not marked as
+  pre-releases.
+- One-time repository setting: Settings > Actions > General > "Allow GitHub Actions to create and approve pull
+  requests". Without it release-please cannot open the release PR.
+- The workflow uses only `GITHUB_TOKEN`, no personal access token. Because of that, CI does not run automatically on
+  the release PR (GitHub does not trigger workflows from `GITHUB_TOKEN` events); do not require checks on it.
+- If a job fails after the release was created, use **Re-run failed jobs**. A fresh run would see no new release and
+  would not rebuild. Re-running only the `image` job pushes the image again and signs the new digest. The `image` job
+  runs in parallel with `goreleaser`, so if goreleaser or packslip fails, the image tags `vX.Y.Z` and `latest` are
+  already pushed and signed while the release is still a draft; re-run the failed jobs to finish it.
+- CI and the release archives build with the Go pinned in `mise.toml` (1.27.x) on purpose, so tests run on the
+  minimum supported version; `mise run check:go-version` keeps it in step with `go.mod` and the `Dockerfile`. See
+  [Development](#development).
+
+### Verifying a release
+
+The release attaches the archives `loxbak_<version>_<os>_<arch>.tar.gz` (`linux_amd64`, `linux_arm64`, `linux_armv7`,
+`darwin_arm64`; `<version>` has no leading `v`), `loxbak_<version>_checksums.txt` and a signed
+[packslip](https://packslip.dev) manifest, `packslip.sigstore.json`, covering the `.tar.gz` archives (not the checksums
+file; there are no per-archive `.sha256` files any more). The manifest is signed keylessly from GitHub Actions (Sigstore), so there are no long-lived keys. Download the
+manifest and an archive from the release, then:
 
 ```sh
-packslip verify packslip.sigstore.json --artifact <tarball>
+packslip verify packslip.sigstore.json --artifact loxbak_1.2.0_linux_amd64.tar.gz
 ```
 
 To also pin the signing workflow file, add
@@ -97,27 +195,23 @@ To also pin the signing workflow file, add
 `gh attestation verify` does, so run both:
 
 ```sh
-gh attestation verify <tarball> --repo jorrite/loxbak
+gh attestation verify <archive> --repo jorrite/loxbak
 ```
 
-The attestation is created by the `packslip` job in `release.yml` over the
-tarballs it downloads from the published release, not at build time in the job
-that built them. It shows that `release.yml` in this repository attested those
+The attestation is created by the `packslip` job in `release.yml` over the archives it downloads from the draft
+release, not at build time in the job that built them. It shows that `release.yml` in this repository attested those
 exact files. It does not show that the same job built them.
 
-The signer identity (for the tarballs and the image) is tied to
-`.github/workflows/release.yml`. Renaming or moving that file breaks
-verification for consumers that pin it, and tools that
-remember the signer (such as `packslip install` and mise) will refuse later
-releases until you approve the change.
+The signer identity (for the archives and the image) is tied to `.github/workflows/release.yml`. Renaming or moving
+that file breaks verification for consumers that pin it, and tools that remember the signer (such as `packslip
+install` and mise) will refuse later releases until you approve the change.
 
-### Container image
+#### Container image
 
-The `ghcr.io/jorrite/loxbak` image is signed with
-[cosign](https://github.com/sigstore/cosign), also keylessly via GitHub Actions
-OIDC. Images are signed with cosign v3 (v3.1.5), which stores the signature as
-a Sigstore bundle attached to the image as an OCI referrer, so verify with
-cosign v3 or newer. Older cosign releases may not find it. Verify with:
+The `ghcr.io/jorrite/loxbak` image is signed with [cosign](https://github.com/sigstore/cosign), also keylessly via
+GitHub Actions OIDC, by the `image` job of `release.yml`. Images are signed with cosign v3 (v3.1.6), which stores the
+signature as a Sigstore bundle attached to the image as an OCI referrer, so verify with cosign v3 or newer. Older
+cosign releases may not find it. Verify with:
 
 ```sh
 cosign verify ghcr.io/jorrite/loxbak:<tag> \
@@ -125,9 +219,10 @@ cosign verify ghcr.io/jorrite/loxbak:<tag> \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
-The signature is attached to the image digest, not to a tag. Verifying a tag
-resolves it to a digest first, and tags can move, so pinning by digest
-(`ghcr.io/jorrite/loxbak@sha256:...`) is stronger.
+The identity ends in `refs/heads/main` because the release workflow (the `image` job is part of it) runs on a push to
+`main`, not on the tag. The signature is on the digest of the multi-arch image index, not on a tag. Verifying a tag
+resolves it to a digest first, and tags can move, so pinning by digest (`ghcr.io/jorrite/loxbak@sha256:...`) is
+stronger.
 
 ## License
 

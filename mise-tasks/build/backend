@@ -3,7 +3,8 @@
 #MISE depends=["build:frontend"]
 # Cross-compiles via the ambient GOOS/GOARCH/CGO_ENABLED env vars, same as
 # any `go build` - set them before calling this for a non-host target
-# (see release.yml, which builds this once per release platform).
+# (release.yml does not call this: the release archives are built by goreleaser
+# through `mise run release`).
 set -euo pipefail
 tmp="$(mktemp -d)"
 backed_up=0

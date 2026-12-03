@@ -1,7 +1,10 @@
-# Dependabot version updates. Commit prefixes are chore(...) on purpose:
-# release-please only cuts a release for feat/fix (and breaking), so merging
-# a dependency bump must never be releasable (see release-please conventional
-# commits: https://github.com/googleapis/release-please#how-should-i-write-my-commits).
+# Dependabot version updates for the Go modules (gomod, /), the frontend
+# packages (bun, /web), the GitHub Actions used by the workflows and the base
+# images in the Dockerfile (the digests of its FROM lines). Nothing is absent:
+# every ecosystem loxbak uses has an entry. Tools in mise.toml and the mise-action
+# `version:` input have no Dependabot ecosystem and are bumped by hand. The commit
+# prefixes are chore(...) on purpose: release-please only cuts a release for
+# feat/fix (and breaking changes), so merging a bump must never be releasable.
 version: 2
 updates:
   - package-ecosystem: gomod
@@ -78,19 +81,21 @@ updates:
     ignore:
       # oven/bun is pinned to the same version as `bun` in mise.toml. Dependabot
       # has no mise ecosystem, so a bump here alone would drift. Bun bumps are
-      # deliberate and happen together with mise.toml and mise.lock. (Patch
-      # bumps would still come through; there are none for 1.3.x.)
+      # deliberate and happen together with mise.toml and mise.lock. Patch bumps
+      # are ignored too, because nothing checks the bun pin (check:go-version
+      # covers Go only) and a Dockerfile-only patch bump would drift. Only a
+      # digest refresh of the pinned tag comes through.
       - dependency-name: "oven/bun"
         update-types:
           - "version-update:semver-major"
           - "version-update:semver-minor"
-      # The golang image is pinned together with `go` in mise.toml. Dependabot
-      # has no mise ecosystem, so a bump here alone would drift. Go bumps are
-      # deliberate and touch the Dockerfile, mise.toml and mise.lock together.
-      # Patch bumps are not an issue because the tag is the floating
-      # `golang:<minor>-bookworm`. If a gomod bump needs a newer Go than the
-      # image has, the `docker` CI job fails and the image needs a bump in its
-      # own PR on main.
+          - "version-update:semver-patch"
+      # go.mod and mise.toml own the Go version, and `mise run check:go-version`
+      # makes the Dockerfile follow them, so the golang tag is never bumped here;
+      # only the digest of the pinned golang:1.27-trixie tag is refreshed. A Go
+      # bump is a manual change to go.mod, mise.toml, mise.lock and the Dockerfile
+      # together. If digest refreshes turn out to be blocked by this rule, replace
+      # update-types with `versions: [">=1.28"]`.
       - dependency-name: "golang"
         update-types:
           - "version-update:semver-major"

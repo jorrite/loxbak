@@ -1,5 +1,6 @@
-# backend build output
+# backend build output (bin/) and goreleaser output (dist/)
 /bin/
+/dist/
 /internal/web/static/*
 !/internal/web/static/index.html
 

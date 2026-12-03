@@ -1,153 +1,252 @@
-name: Release
+name: release
 
+# One workflow, no PAT. release-please, goreleaser, the image build, packslip and
+# the final publish step are jobs chained with `needs:`. Tags and releases
+# created with GITHUB_TOKEN do not trigger other workflows, so nothing here waits
+# for `push: tags` or `release: created`.
+#
+# Flow: release-please keeps a release PR up to date. Merging it creates a DRAFT
+# release plus its tag (and nothing else). Then two jobs run in parallel:
+# goreleaser attaches the archives to the draft, and image builds the multi-arch
+# image, pushes it to GHCR and signs it (cosign, keyless). packslip signs the
+# archives once goreleaser is done, and the last job publishes the draft once
+# packslip and image have succeeded. If a job fails, use "Re-run failed jobs" so
+# the release-please outputs are reused; a fresh run would see no new release.
+# Because image does not wait for goreleaser, a failure in goreleaser or packslip
+# leaves the tags v<version> and latest already pushed and signed while the
+# release is still a draft; re-run the failed jobs to finish it.
+# Re-running only the image job pushes the image again and signs the new digest;
+# signing a digest that was already signed adds a second signature and a second
+# Rekor entry for it.
 on:
   push:
     branches: [main]
+  workflow_dispatch:
 
-permissions:
-  contents: read
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions: {}
 
 jobs:
   release-please:
     runs-on: ubuntu-latest
     permissions:
       contents: write
-      pull-requests: write
       issues: write
+      pull-requests: write
     outputs:
       release_created: ${{ steps.release.outputs.release_created }}
       tag_name: ${{ steps.release.outputs.tag_name }}
+      sha: ${{ steps.release.outputs.sha }}
     steps:
       - id: release
         uses: googleapis/release-please-action@v5.0.0
         with:
-          release-type: simple
+          # Repository-root-relative paths, read from the default branch through the
+          # GitHub API (this job has no checkout).
+          config-file: .github/release-please-config.json
+          manifest-file: .github/.release-please-manifest.json
 
-  publish-binaries:
+  # Builds the frontend, embeds it and attaches the archives and checksums to the
+  # draft release. The image is not built here; see the image job.
+  goreleaser:
     needs: release-please
     if: needs.release-please.outputs.release_created == 'true'
     runs-on: ubuntu-latest
     permissions:
-      contents: write
-    strategy:
-      matrix:
-        include:
-          - goos: linux
-            goarch: amd64
-          - goos: linux
-            goarch: arm64
+      contents: write # attach assets to the draft release
+    # Without this, `mise run` auto-installs every tool in mise.toml; install_args
+    # below names exactly what this job needs.
+    env:
+      MISE_TASK_RUN_AUTO_INSTALL: "false"
     steps:
       - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ needs.release-please.outputs.tag_name }}
+          fetch-depth: 0
+          persist-credentials: false
       - uses: jdx/mise-action@v5.4.0
         with:
           # Dependabot has no mise ecosystem and cannot track this input; bump by hand.
-          version: 2026.11.10
-          install_args: go bun
-          # Release job: don't restore caches written by other workflows.
+          version: 2026.11.16
+          # bun builds the frontend that goreleaser embeds, go and goreleaser
+          # compile and publish the archives.
+          install_args: go bun goreleaser
+          # No cache in the job that publishes: it could restore a cache written
+          # on the default branch.
           cache: false
-      - name: Build
+      # Builds the frontend, embeds it and runs goreleaser (see mise.toml).
+      - run: mise run release
         env:
-          CGO_ENABLED: 0
-          GOOS: ${{ matrix.goos }}
-          GOARCH: ${{ matrix.goarch }}
-        run: mise run build:backend
-      - name: Package
-        env:
-          TAG: ${{ needs.release-please.outputs.tag_name }}
-          GOOS: ${{ matrix.goos }}
-          GOARCH: ${{ matrix.goarch }}
-        run: |
-          asset="loxbak_${TAG}_${GOOS}_${GOARCH}.tar.gz"
-          cp bin/loxbak loxbak
-          tar czf "$asset" loxbak README.md LICENSE
-          rm loxbak
-          sha256sum "$asset" > "$asset.sha256"
-      - uses: softprops/action-gh-release@v3.0.4
-        with:
-          tag_name: ${{ needs.release-please.outputs.tag_name }}
-          files: |
-            loxbak_*.tar.gz
-            loxbak_*.tar.gz.sha256
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-  publish-docker:
+  # Builds the multi-arch image from the Dockerfile at the release tag, pushes it
+  # to GHCR (never Docker Hub) and signs it. It runs in parallel with goreleaser:
+  # it does not need it. The steps are actions, not `mise run` tasks, because mise
+  # cannot run the Docker build or the signing for us. Only this job has
+  # packages: write and id-token: write.
+  image:
     needs: release-please
     if: needs.release-please.outputs.release_created == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      packages: write
-      id-token: write # keyless cosign signing with the workflow's OIDC identity
+      packages: write # push ghcr.io/jorrite/loxbak
+      # Keyless cosign signing of the image. This lets every step in the job
+      # request an OIDC token, not only the cosign step; none of the others use it.
+      id-token: write
     steps:
       - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ needs.release-please.outputs.tag_name }}
+          persist-credentials: false
+      # The tag is v<version>; the binary version and the version label are the
+      # same without the v, like the archives.
+      - id: version
+        env:
+          TAG: ${{ needs.release-please.outputs.tag_name }}
+        run: echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
       - uses: docker/setup-buildx-action@v4.4.1
       - uses: docker/login-action@v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - uses: docker/metadata-action@v6.2.0
-        id: meta
+      # This run's ref is refs/heads/main, not the tag, so the tags are raw values
+      # (type=ref,event=tag would not match) and latest is spelled out. The custom
+      # labels replace the action's defaults of the same name; the action still
+      # adds title, description, url, created and licenses.
+      - id: meta
+        uses: docker/metadata-action@v6.2.0
         with:
-          images: ghcr.io/${{ github.repository }}
+          images: ghcr.io/jorrite/loxbak
+          flavor: latest=false
           tags: |
             type=raw,value=${{ needs.release-please.outputs.tag_name }}
             type=raw,value=latest
-      - uses: docker/build-push-action@v7.4.0
-        id: build
+          labels: |
+            org.opencontainers.image.source=https://github.com/jorrite/loxbak
+            org.opencontainers.image.version=${{ steps.version.outputs.version }}
+            org.opencontainers.image.revision=${{ needs.release-please.outputs.sha }}
+      # cosign is installed before the push, not through mise: an installer
+      # failure then happens before the image is pushed. The version lives only in
+      # this file. It must be v3 or newer (the signature is a Sigstore bundle).
+      - uses: sigstore/cosign-installer@v4.1.4
+        with:
+          cosign-release: v3.1.6
+      # context: . is the checkout of the release tag. Without it the action would
+      # build the Git context of the run's commit, which can be later than the tag.
+      # Provenance and SBOM attestations are off so the index holds exactly the
+      # three platform manifests (provenance is on by default for public repos).
+      - id: build
+        uses: docker/build-push-action@v7.4.0
         with:
           context: .
-          platforms: linux/amd64,linux/arm64
+          platforms: linux/amd64,linux/arm64,linux/arm/v7
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-      - uses: sigstore/cosign-installer@v4.1.4
+          build-args: VERSION=${{ steps.version.outputs.version }}
+          provenance: false
+          sbom: false
+      # Signs the digest of the multi-arch image index that was just pushed, never
+      # a tag. Both tags (v<version> and latest) point at that one digest.
+      # --yes: without it cosign asks before uploading to the public Rekor log.
+      # Registry credentials come from docker/login-action above. If this step
+      # fails, the tags are already pushed and stay unsigned until the job is
+      # re-run.
       - name: Sign the image digest
         env:
-          IMAGE: ghcr.io/${{ github.repository }}
           DIGEST: ${{ steps.build.outputs.digest }}
-        run: cosign sign --yes "${IMAGE}@${DIGEST}"
+        run: |
+          set -euo pipefail
+          if [[ ! "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "::error::expected a sha256 image digest from the build step, got '$DIGEST'"
+            exit 1
+          fi
+          cosign sign --yes "ghcr.io/jorrite/loxbak@${DIGEST}"
 
+  # Signs the binary archives (keyless, OIDC) and attests their provenance. The
+  # container image is signed in the image job. A draft release is invisible to a
+  # contents: read token, hence contents: write.
+  #
+  # UNVERIFIED shape: attest on, a draft release and the action's own upload in one
+  # job has no real run behind it. The reference repo runs this job with attest: false
+  # (it is private) and loxbak's earlier attested job was a contents: read job with
+  # upload: false and an artifact handoff. See the PR description.
   packslip:
-    needs: [release-please, publish-binaries]
-    if: needs.release-please.outputs.release_created == 'true'
+    needs: [release-please, goreleaser]
     runs-on: ubuntu-latest
     permissions:
-      contents: read # download the release assets; cannot change the release
-      id-token: write # keyless signing with the workflow's OIDC identity
-      attestations: write # provenance attestation over the downloaded release tarballs (made here, not at build time)
+      contents: write # download from, and upload to, the draft release
+      id-token: write # keyless signing and the attestation identity
+      attestations: write # attest: true
     steps:
       - uses: jdx/packslip@v1.11.6
-        id: packslip
         with:
-          # Required: this workflow runs on push to main, not on the release tag.
           tag: ${{ needs.release-please.outputs.tag_name }}
-          # Exact globs so the .sha256 files are never swept into the signed set.
-          download: loxbak_*_linux_amd64.tar.gz loxbak_*_linux_arm64.tar.gz
+          # The commit the tag points at. Without it packslip records github.sha,
+          # which is a later commit when another push queued behind this run.
+          commit: ${{ needs.release-please.outputs.sha }}
+          download: loxbak_*.tar.gz
           bin: loxbak
-          upload: false
-      - uses: actions/upload-artifact@v7.0.2
-        with:
-          name: packslip-bundle
-          path: ${{ steps.packslip.outputs.bundle }}
-          if-no-files-found: error
+          # Differs from the reference repo on purpose: this repository is public, so build
+          # provenance is available and `gh attestation verify` is documented in
+          # the README. Attests the downloaded archives only.
+          attest: true
 
-  publish-packslip:
-    needs: [release-please, packslip]
-    if: needs.release-please.outputs.release_created == 'true'
+  publish:
+    needs: [release-please, packslip, image]
     runs-on: ubuntu-latest
     permissions:
-      contents: write # upload the bundle to the release
+      contents: write
     steps:
-      - uses: actions/download-artifact@v8.0.2
-        with:
-          name: packslip-bundle
-          path: packslip
-      - name: Upload the signed bundle
+      # Undrafting cannot be undone under immutable releases, so first check
+      # that this tag has exactly one release, still a draft, with everything
+      # goreleaser and packslip should have attached.
+      - name: Check the draft release is complete
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ needs.release-please.outputs.tag_name }}
         run: |
           set -euo pipefail
-          test -f packslip/packslip.sigstore.json
-          gh release upload "$TAG" packslip/packslip.sigstore.json \
-            --repo "$GITHUB_REPOSITORY" --clobber
+          releases="$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" | jq -s --arg tag "$TAG" 'add | map(select(.tag_name == $tag))')"
+          count="$(jq length <<<"$releases")"
+          if [ "$count" != 1 ]; then
+            echo "::error::expected exactly one release for $TAG, found $count"
+            exit 1
+          fi
+          if [ "$(jq -r '.[0].draft' <<<"$releases")" != true ]; then
+            echo "::error::the release for $TAG is not a draft"
+            exit 1
+          fi
+          assets="$(jq -r '.[0].assets[].name' <<<"$releases")"
+          missing=0
+          for pattern in \
+            'loxbak_*_linux_amd64.tar.gz' \
+            'loxbak_*_linux_arm64.tar.gz' \
+            'loxbak_*_linux_armv7.tar.gz' \
+            'loxbak_*_darwin_arm64.tar.gz' \
+            'loxbak_*_checksums.txt' \
+            'packslip.sigstore.json'; do
+            found=0
+            while IFS= read -r name; do
+              # shellcheck disable=SC2053 # the glob on the right is intended
+              if [[ $name == $pattern ]]; then found=$((found + 1)); fi
+            done <<<"$assets"
+            if [ "$found" != 1 ]; then
+              echo "::error::expected exactly one asset matching $pattern on $TAG, found $found"
+              missing=1
+            fi
+          done
+          if [ "$missing" != 0 ]; then
+            echo "Assets present:"; echo "$assets"
+            exit 1
+          fi
+      - name: Publish the draft release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.release-please.outputs.tag_name }}
+        run: gh release edit "$TAG" --draft=false --repo "$GITHUB_REPOSITORY"

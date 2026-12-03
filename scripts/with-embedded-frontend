@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+# Runs a command with the frontend export (web/out) embedded in the Go tree,
+# then puts the committed placeholder back.
+#
+#   scripts/with-embedded-frontend COMMAND [ARGS...]
+#
+# Used by the `snapshot` and `release` mise tasks, so goreleaser compiles the
+# real UI. web/out must exist already (those tasks depend on build:frontend).
+#
+# Why the git step: internal/web/static/index.html is tracked (go:embed needs a
+# non-empty directory), the export overwrites it, and goreleaser's release
+# validation then fails on a dirty tree. `git update-index --skip-worktree`
+# hides exactly that one file from `git status` while the command runs, so the
+# tag and clean-tree checks stay on. The flag is cleared and the placeholder
+# restored on every exit, including a failed command or Ctrl-C. (mise-tasks/build
+# does the same swap for `go build` and needs no git step: go does not validate.)
+set -euo pipefail
+
+if [ "$#" -eq 0 ]; then
+    echo "usage: $0 COMMAND [ARGS...]" >&2
+    exit 2
+fi
+
+static=internal/web/static
+placeholder="$static/index.html"
+if [ ! -f web/out/index.html ]; then
+    echo "web/out/index.html is missing: run 'mise run build:frontend' first" >&2
+    exit 1
+fi
+
+tmp="$(mktemp -d "${TMPDIR:-/tmp}/loxbak-static.XXXXXX")"
+swapped=0
+hidden=0
+restore() {
+    trap - EXIT
+    if [ "$swapped" = 1 ]; then
+        find "$static" -mindepth 1 -delete
+        cp -a "$tmp/." "$static/"
+    fi
+    # After the placeholder is back, so the file is never left unflagged and dirty.
+    if [ "$hidden" = 1 ]; then
+        git update-index --no-skip-worktree "$placeholder"
+    fi
+    rm -rf "$tmp"
+}
+trap restore EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+trap 'exit 129' HUP
+
+cp -a "$static/." "$tmp/"
+git update-index --skip-worktree "$placeholder"
+hidden=1
+swapped=1
+find "$static" -mindepth 1 -delete
+cp -a web/out/. "$static/"
+
+# Not exec: the traps above must run after the command.
+"$@"

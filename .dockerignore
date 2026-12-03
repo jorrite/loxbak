@@ -1,0 +1,22 @@
+# The Dockerfile copies only web/, go.mod, go.sum, cmd/ and internal/. This keeps
+# the rest out of the build context: secrets, VCS data, build output, local data
+# and repository files.
+.git
+.github
+**/.env*
+.data
+bin
+dist
+**/node_modules
+web/.next
+web/out
+**/*.db*
+.DS_Store
+*.md
+LICENSE
+CLAUDE.md
+scripts
+mise*
+.goreleaser.yaml
+Dockerfile
+.dockerignore
