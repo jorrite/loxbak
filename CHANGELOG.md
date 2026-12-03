@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.2.0](https://github.com/jorrite/loxbak/compare/v1.1.0...v1.2.0) (2026-12-03)
+
+
+### Features
+
+* ship linux/arm/v7 and darwin/arm64 archives ([#23](https://github.com/jorrite/loxbak/issues/23)) ([0d74dfb](https://github.com/jorrite/loxbak/commit/0d74dfb77ea087a28795b2699040e7790b079dab))
+
 ## [1.1.0](https://github.com/jorrite/loxbak/compare/v1.0.0...v1.1.0) (2026-12-01)
 
 
