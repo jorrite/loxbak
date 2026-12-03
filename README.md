@@ -46,7 +46,40 @@ separate database server, no message queue, nothing else to deploy.
   scheduler later uses to run backups — nothing extra to manage.
 - Credentials and destination secrets are encrypted at rest.
 
-## Prerequisites
+## Install
+
+### Binary archives
+
+Each release attaches one archive per platform, `loxbak_<version>_<os>_<arch>.tar.gz` (`<version>` has no leading `v`):
+
+| Archive | Platform |
+|---|---|
+| `loxbak_<version>_linux_amd64.tar.gz` | 64-bit x86 Linux |
+| `loxbak_<version>_linux_arm64.tar.gz` | 64-bit ARM Linux |
+| `loxbak_<version>_linux_armv7.tar.gz` | 32-bit ARMv7 Linux |
+| `loxbak_<version>_darwin_arm64.tar.gz` | Apple Silicon macOS |
+
+Each archive holds the `loxbak` binary (web UI embedded), `README.md` and `LICENSE`. To check an archive before running
+it, see [Verifying a release](#verifying-a-release). Set `DATA_DIR` when running outside a container, since the default
+`/data` is usually not writable for a non-root user:
+
+```sh
+MASTER_KEY=<secret> DATA_DIR=./data PORT=8080 ./loxbak
+```
+
+### Container image
+
+`ghcr.io/jorrite/loxbak:<version>` (the tag has the leading `v`, e.g. `v1.2.0`) or `:latest`, built for
+`linux/amd64`, `linux/arm64` and `linux/arm/v7`. It is a distroless static image that runs as root, so an existing
+root-owned `/data` volume keeps working.
+
+```sh
+docker run -d --name loxbak -p 8080:8080 -v loxbak-data:/data -e MASTER_KEY=<secret> ghcr.io/jorrite/loxbak:latest
+```
+
+See [Runtime configuration](#runtime-configuration) for the environment variables.
+
+## Prerequisites (building from source)
 
 - [mise](https://mise.jdx.dev/) (run `mise install` to get the pinned `go`, `bun` and `goreleaser`; `mise tasks` lists the available tasks)
 - Docker (with buildx) for building the container image
