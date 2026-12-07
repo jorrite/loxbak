@@ -28,7 +28,7 @@ jobs:
           persist-credentials: false
       # Tool versions come from mise.toml and mise.lock; the checks are the
       # `ci:go` task.
-      - uses: jdx/mise-action@v5.4.0
+      - uses: jdx/mise-action@v5.5.0
         with:
           # Dependabot has no mise ecosystem and cannot track this input; bump by hand.
           version: 2026.11.16
@@ -43,7 +43,7 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      - uses: jdx/mise-action@v5.4.0
+      - uses: jdx/mise-action@v5.5.0
         with:
           # Dependabot has no mise ecosystem and cannot track this input; bump by hand.
           version: 2026.11.16
@@ -64,7 +64,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: jdx/mise-action@v5.4.0
+      - uses: jdx/mise-action@v5.5.0
         with:
           # Dependabot has no mise ecosystem and cannot track this input; bump by hand.
           version: 2026.11.16
