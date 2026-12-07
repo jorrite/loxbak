@@ -6,7 +6,7 @@ require (
 	github.com/jlaffaye/ftp v0.2.4
 	github.com/robfig/cron/v3 v3.0.1
 	github.com/studio-b12/gowebdav v0.13.0
-	modernc.org/sqlite v1.63.0
+	modernc.org/sqlite v1.64.0
 )
 
 require (
