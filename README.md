@@ -174,7 +174,13 @@ mise run docker         # the image as loxbak:dev for the host platform (needs D
 |--------------|----------|---------|------------------------------------------------------|
 | `MASTER_KEY` | yes      | —       | Key used to encrypt stored credentials at rest       |
 | `PORT`       | no       | `8080`  | HTTP port                                            |
+| `LISTEN_HOST` | no      | all interfaces | IP address to listen on, e.g. `127.0.0.1` or `::1` (a literal IP only: no host name, brackets or port) |
 | `DATA_DIR`   | no       | `/data` | Where the SQLite DB and local-destination backups live |
+
+By default loxbak listens on all interfaces. To keep it off the network, set `LISTEN_HOST=127.0.0.1` (or `::1`) and put
+a reverse proxy in front of it; loxbak then only accepts connections from the same host. An invalid value stops loxbak
+at startup with an error naming `LISTEN_HOST`. Inside a container the bound address is the container's own, so keep
+`LISTEN_HOST` unset there and publish the port to the host loopback instead (`-p 127.0.0.1:8080:8080`).
 
 Mount `/data` (or your `DATA_DIR`) as a persistent volume — it holds the
 SQLite database and any `local`-destination backup archives.
