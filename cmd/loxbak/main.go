@@ -5,8 +5,11 @@ package main
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -46,6 +49,11 @@ func run() error {
 		port = "8080"
 	}
 
+	addr, err := listenAddr(os.Getenv("LISTEN_HOST"), port)
+	if err != nil {
+		return err
+	}
+
 	dataDir := os.Getenv("DATA_DIR")
 	if dataDir == "" {
 		dataDir = "/data"
@@ -76,11 +84,16 @@ func run() error {
 	}
 	sched.Start()
 
-	server := api.New(sqlDB, masterKey, sessionKey, sched, ":"+port)
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		return fmt.Errorf("listen on %s: %w", addr, err)
+	}
+
+	server := api.New(sqlDB, masterKey, sessionKey, sched)
 
 	errCh := make(chan error, 1)
 	go func() {
-		if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+		if err := server.Serve(ln); err != nil && err != http.ErrServerClosed {
 			errCh <- err
 		}
 	}()
@@ -101,6 +114,19 @@ func run() error {
 	sched.Stop(shutdownCtx)
 
 	return server.Shutdown(shutdownCtx)
+}
+
+// listenAddr returns the address to listen on: ":port" (all interfaces) when
+// host is empty, otherwise host:port. host must be a literal IPv4 or IPv6
+// address, with no brackets, port or host name.
+func listenAddr(host, port string) (string, error) {
+	if host == "" {
+		return ":" + port, nil
+	}
+	if _, err := netip.ParseAddr(host); err != nil {
+		return "", fmt.Errorf("invalid LISTEN_HOST %q: must be a literal IP address such as 127.0.0.1 or ::1, without brackets, port or host name", host)
+	}
+	return net.JoinHostPort(host, port), nil
 }
 
 // ensureSessionSecret returns the persisted session-signing secret,

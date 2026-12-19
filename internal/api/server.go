@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"time"
 
@@ -22,9 +23,8 @@ type Server struct {
 	httpServer *http.Server
 }
 
-// New constructs a Server and its underlying http.Server, ready to
-// ListenAndServe.
-func New(sqlDB *sql.DB, masterKey, sessionKey string, sched *scheduler.Scheduler, addr string) *Server {
+// New constructs a Server and its underlying http.Server, ready to Serve.
+func New(sqlDB *sql.DB, masterKey, sessionKey string, sched *scheduler.Scheduler) *Server {
 	s := &Server{
 		DB:         sqlDB,
 		MasterKey:  masterKey,
@@ -33,7 +33,6 @@ func New(sqlDB *sql.DB, masterKey, sessionKey string, sched *scheduler.Scheduler
 	}
 
 	s.httpServer = &http.Server{
-		Addr:              addr,
 		Handler:           withLogging(withCORS(s.Router())),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
@@ -41,11 +40,12 @@ func New(sqlDB *sql.DB, masterKey, sessionKey string, sched *scheduler.Scheduler
 	return s
 }
 
-// ListenAndServe starts the HTTP server. It blocks until the server stops
-// (returning http.ErrServerClosed on a graceful Shutdown).
-func (s *Server) ListenAndServe() error {
-	slog.Info("starting HTTP server", "addr", s.httpServer.Addr)
-	return s.httpServer.ListenAndServe()
+// Serve runs the HTTP server on ln and logs the address it listens on. It
+// blocks until the server stops (returning http.ErrServerClosed on a graceful
+// Shutdown).
+func (s *Server) Serve(ln net.Listener) error {
+	slog.Info("starting HTTP server", "addr", ln.Addr().String())
+	return s.httpServer.Serve(ln)
 }
 
 // Shutdown gracefully shuts down the HTTP server, waiting for in-flight
