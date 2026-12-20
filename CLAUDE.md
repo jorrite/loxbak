@@ -437,7 +437,9 @@ same around goreleaser (see "CI/CD").
 The image targets `linux/amd64`, `linux/arm64` and `linux/arm/v7` via buildx;
 the release archives are `linux/amd64`, `linux/arm64`, `linux/arm/v7` and
 `darwin/arm64`. Runtime env: `MASTER_KEY` (required), `PORT` (default 8080),
-`DATA_DIR` (default `/data`).
+`LISTEN_HOST` (optional literal IP; unset listens on all interfaces, `:PORT`;
+validated by `listenAddr` in `cmd/loxbak/main.go`, which exits non-zero naming
+`LISTEN_HOST` on a bad value), `DATA_DIR` (default `/data`).
 
 ## CI/CD
 

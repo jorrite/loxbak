@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.3.0](https://github.com/jorrite/loxbak/compare/v1.2.0...v1.3.0) (2026-12-19)
+
+
+### Features
+
+* add optional LISTEN_HOST to choose the listen address ([#30](https://github.com/jorrite/loxbak/issues/30)) ([bc13b8b](https://github.com/jorrite/loxbak/commit/bc13b8bdef4d318e7832758864a8ca1381e83cb2))
+
 ## [1.2.0](https://github.com/jorrite/loxbak/compare/v1.1.0...v1.2.0) (2026-12-03)
 
 
