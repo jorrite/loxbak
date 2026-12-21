@@ -42,7 +42,7 @@ jobs:
       sha: ${{ steps.release.outputs.sha }}
     steps:
       - id: release
-        uses: googleapis/release-please-action@v5.0.2
+        uses: googleapis/release-please-action@v5.0.3
         with:
           # Repository-root-relative paths, read from the default branch through the
           # GitHub API (this job has no checkout).
@@ -67,7 +67,7 @@ jobs:
           ref: ${{ needs.release-please.outputs.tag_name }}
           fetch-depth: 0
           persist-credentials: false
-      - uses: jdx/mise-action@v5.6.0
+      - uses: jdx/mise-action@v5.6.2
         with:
           # Dependabot has no mise ecosystem and cannot track this input; bump by hand.
           version: 2026.11.16
@@ -184,7 +184,7 @@ jobs:
       id-token: write # keyless signing and the attestation identity
       attestations: write # attest: true
     steps:
-      - uses: jdx/packslip@v1.12.0
+      - uses: jdx/packslip@v1.12.1
         with:
           tag: ${{ needs.release-please.outputs.tag_name }}
           # The commit the tag points at. Without it packslip records github.sha,
