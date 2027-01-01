@@ -621,15 +621,16 @@ needs a newer Go than the pinned one, the `docker` job fails on that PR and the
 Go pin needs a bump in its own PR on `main`, not a commit on the Dependabot
 branch. If digest refreshes of `golang` turn out to be blocked by the ignore
 rule, replace `update-types` with `versions: [">=1.28"]`. The
-`bun` ecosystem entry also ignores `typescript` `7.x` (a `versions` range,
-confirmed to be honored): TypeScript 7 is the native rewrite with no JS API, so
+`bun` ecosystem entry also ignores `typescript` `7.0.x` and `7.1.x` (`versions`
+ranges, confirmed to be honored): TypeScript 7 is the native rewrite with no JS API, so
 `typescript-eslint` cannot run on it and `mise run check:frontend` fails (`tsc`
 itself passes). 7.0 crashes `@typescript-eslint/typescript-estree`; 7.1.2 with
 `typescript-eslint` 8.79 stops with "typescript-eslint does not support TS 7.0"
 (its `typescript` peer is still `<6.1.0`; the optional `@typescript/native`
 peer of `typescript-estree` is not enough on its own, and support is tracked
-in typescript-eslint#10940). The rule was first `7.0.x` and was widened to
-`7.x` when Dependabot proposed 7.1.2 and it failed the same way; remove it
+in typescript-eslint#10940). The rule was first `7.0.x` only and gained `7.1.x`
+when Dependabot proposed 7.1.2 and it failed the same way; a new minor (7.2)
+is proposed and has to be checked the same way; remove it
 once a `typescript-eslint` release admits TypeScript 7 in its `typescript`
 peer range, and bump both together then. No
 auto-merge, and no `pull_request_target` — Dependabot PRs run the same

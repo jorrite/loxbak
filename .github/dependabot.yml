@@ -47,7 +47,7 @@ updates:
       # rule once a typescript-eslint release admits TypeScript 7 in that peer
       # range.
       - dependency-name: "typescript"
-        versions: ["7.x"]
+        versions: ["7.0.x", "7.1.x"]
 
   - package-ecosystem: github-actions
     directory: /
