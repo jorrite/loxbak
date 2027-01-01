@@ -37,17 +37,17 @@ updates:
         patterns: ["*"]
         update-types: ["minor", "patch"]
     ignore:
-      # TypeScript 7.0 is the native rewrite and has no JS API, so
-      # @typescript-eslint/typescript-estree crashes under it ("Cannot read
-      # properties of undefined (reading Cjs)") and `mise run check:frontend`
-      # fails. We are waiting for TypeScript 7.1 plus a typescript-eslint
-      # release that supports it (its typescript-estree already declares an
-      # optional peer `@typescript/native` = typescript >=7.1.0). Only the 7.0
-      # line is ignored, so 7.1.0 is proposed automatically. Remove this rule
-      # once 7.1 ships and typescript-eslint's `typescript` peer range admits
-      # it; if 7.1.0 is proposed before then, its PR will fail the same way.
+      # TypeScript 7 is the native rewrite and has no JS API, so
+      # typescript-eslint cannot run on it: `mise run check:frontend` fails, on
+      # 7.0 with a crash in @typescript-eslint/typescript-estree ("Cannot read
+      # properties of undefined (reading Cjs)"), on 7.1 (and typescript-eslint
+      # 8.79) with "typescript-eslint does not support TS 7.0". `tsc` itself
+      # passes. Its `typescript` peer range is still <6.1.0; support for 7.1+
+      # is tracked in typescript-eslint/typescript-eslint#10940. Remove this
+      # rule once a typescript-eslint release admits TypeScript 7 in that peer
+      # range.
       - dependency-name: "typescript"
-        versions: ["7.0.x"]
+        versions: ["7.0.x", "7.1.x"]
 
   - package-ecosystem: github-actions
     directory: /
